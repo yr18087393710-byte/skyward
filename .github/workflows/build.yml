@@ -253,3 +253,10 @@ jobs:
           fi
           gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" "${notes[@]}" "${zips[@]}" images/SHA256SUMS \
             || gh release upload "$GITHUB_REF_NAME" "${zips[@]}" images/SHA256SUMS --clobber
+          # A release that was already there from the tag alone keeps the words
+          # it was made with: the notes are put on it again after the zips, so
+          # that what the recovery shows is this file and not the tag's own
+          # message.
+          if [ -f "docs/releases/$GITHUB_REF_NAME.md" ]; then
+            gh release edit "$GITHUB_REF_NAME" --notes-file "docs/releases/$GITHUB_REF_NAME.md" --title "$GITHUB_REF_NAME"
+          fi
