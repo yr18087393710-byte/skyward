@@ -129,6 +129,51 @@ mod tests {
     }
 
     #[test]
+    fn the_tools_page_is_as_tall_as_its_last_section_so_it_scrolls() {
+        let (f, i) = (fonts(), info());
+        let mut app = App::new(Screen::Advanced, W, H, PPD);
+        let (height, scroll, logs) = {
+            let frame = app.frame(&f, &i);
+            let logs = frame.hits.iter().find(|h| h.action == Action::Open(Screen::Logs)).map(|h| h.rect).expect("the logs are offered");
+            (frame.canvas.h, app.max_scroll(), logs)
+        };
+        // One screen of canvas would cut the last card off, with nothing to
+        // scroll to: the page is laid out as tall as its content.
+        assert!(height > H, "the grouped page is taller than one screen: {height}");
+        assert!(scroll > 0.0, "the page scrolls to its end");
+        assert!(logs.y + logs.h <= height as f32, "the last card is inside the page");
+    }
+
+    #[test]
+    fn the_keyboard_stands_only_while_the_address_is_typed() {
+        let (f, i) = (fonts(), info());
+        let mut app = App::new(Screen::Browser, W, H, PPD);
+        let keys = |app: &mut App| app.frame(&f, &i).hits.iter().any(|h| matches!(h.action, Action::Type(_)));
+        assert!(!keys(&mut app), "the page opens without the keyboard over it");
+        assert!(app.frame(&f, &i).hits.iter().any(|h| h.action == Action::BrowseEdit), "the address is tapped to be typed");
+        tap(&mut app, &f, &i, Action::BrowseEdit);
+        assert!(keys(&mut app), "typing brings the keyboard up");
+        app.state.browse_url = "https://example.com/".into();
+        tap(&mut app, &f, &i, Action::BrowseGo);
+        assert!(!keys(&mut app), "the page read puts the keyboard down");
+        assert!(!app.state.browse_typing);
+    }
+
+    #[test]
+    fn a_long_page_scrolls_instead_of_being_cut_off() {
+        let (f, i) = (fonts(), info());
+        let mut app = App::new(Screen::Browser, W, H, PPD);
+        let text: Vec<String> = (0..120).map(|k| format!("line {k}")).collect();
+        app.browser_read(Page { url: "https://example.com/long".into(), title: "Long".into(), text, links: Vec::new() });
+        let (height, scroll) = {
+            let frame = app.frame(&f, &i);
+            (frame.canvas.h, app.max_scroll())
+        };
+        assert!(height > H, "the page is taller than the screen: {height}");
+        assert!(scroll > 0.0, "and it scrolls");
+    }
+
+    #[test]
     fn every_tool_of_the_tools_page_is_still_there_once_grouped() {
         let (f, i) = (fonts(), info());
         let mut app = App::new(Screen::Advanced, W, H, PPD);

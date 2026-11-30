@@ -32,6 +32,9 @@ impl App {
         }
         self.state.browse_url = url.clone();
         self.state.browsing = Browsing::Loading;
+        // The page is what the reader looks at now, not the address: the
+        // keyboard goes down so that the page is as tall as its words.
+        self.state.browse_typing = false;
         self.refresh();
         vec![Effect::Browse(url)]
     }
@@ -117,6 +120,12 @@ impl App {
             // finds; the pages read are kept in the order they were seen, so
             // that back and forward walk them.
             Action::BrowseGo => return self.browse_to(None, now),
+            // The address is typed on the page's own keyboard, which stands
+            // only while it is: with it down the page scrolls as one.
+            Action::BrowseEdit => {
+                self.state.browse_typing = true;
+                self.refresh();
+            }
             Action::BrowseStop => {
                 if self.state.browsing.loading() {
                     return vec![Effect::StopBrowse];

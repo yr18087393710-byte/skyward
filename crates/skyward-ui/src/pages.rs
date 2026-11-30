@@ -2528,15 +2528,33 @@ pub fn fetch(cx: &Ctx) -> Frame {
 pub fn browser(cx: &Ctx) -> Frame {
     let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
     let m = &t.m;
-    let mut c = page(cx);
+    let mut c = long_page(cx);
     let mut out = Vec::new();
     let wide = m.w as f32 - m.margin * 2.0;
     let top = m.content_top - m.dp(66.0);
-    let hint = l.pick(["输入网址，回车打开", "輸入網址，Enter 開啟", "Type an address and press return"]);
-    let field = widgets::search_field(&mut c, t, f, m.margin, wide, top + m.dp(24.0), &s.browse_url, hint);
-    if let Some(rect) = field.clear {
-        out.push(Hit { rect, action: Action::ClearSearch });
-    }
+    let hint = l.pick(["点这里输入网址", "點這裡輸入網址", "Tap here to type an address"]);
+    // The keyboard is up only while the address is being typed: with it down
+    // the page is as tall as its words and scrolls as any page does.
+    let typing = s.browse_typing;
+    let (field, caret) = match typing {
+        true => {
+            let field = widgets::search_field(&mut c, t, f, m.margin, wide, top + m.dp(24.0), &s.browse_url, l.pick(ADDRESS_HINT));
+            if let Some(rect) = field.clear {
+                out.push(Hit { rect, action: Action::ClearSearch });
+            }
+            (field.field, Some(field.caret))
+        }
+        false => {
+            let capsule = Rect::new(m.margin, top + m.dp(24.0) - m.search_h / 2.0, wide, m.search_h);
+            let shown = match s.browse_url.trim().is_empty() {
+                true => hint.to_string(),
+                false => s.browse_url.trim().to_string(),
+            };
+            widgets::search_capsule(&mut c, t, f, capsule, &shown);
+            out.push(Hit { rect: capsule, action: Action::BrowseEdit });
+            (capsule, None)
+        }
+    };
     let running = s.browsing.loading();
     let back = s.trail_at > 0;
     let forward = s.trail_at + 1 < s.trail.len();
@@ -2552,7 +2570,7 @@ pub fn browser(cx: &Ctx) -> Frame {
     ];
     let (gap, bh) = (m.dp(8.0), m.dp(42.0));
     let bw = (wide - gap * 3.0) / 4.0;
-    let mut y = field.field.y + field.field.h + m.dp(16.0);
+    let mut y = field.y + field.h + m.dp(16.0);
     for (k, (label, on, action)) in labels.iter().enumerate() {
         let bx = m.margin + k as f32 * (bw + gap);
         let (fill, ink) = match on {
@@ -2566,6 +2584,7 @@ pub fn browser(cx: &Ctx) -> Frame {
         }
     }
     y += bh + m.dp(18.0);
+    let mut bottom = y;
     match &s.browsing {
         Browsing::Idle => {
             let how = l.pick([
@@ -2573,14 +2592,14 @@ pub fn browser(cx: &Ctx) -> Frame {
                 "網頁在手機連上的網路裡讀取：先連上 WLAN，再輸入網址。文字和連結會顯示出來，圖片不顯示。",
                 "Pages are read over the network the phone is on: join a WLAN, then type an address. Words and links show; pictures do not.",
             ]);
-            widgets::footnote(&mut c, t, f, y, how);
+            bottom = widgets::footnote(&mut c, t, f, y, how);
         }
         Browsing::Loading => {
             let at = s.browse_url.clone();
-            widgets::progress_card(&mut c, t, f, y, l.pick(["正在打开", "正在開啟", "Opening"]), &at, None);
+            bottom = widgets::progress_card(&mut c, t, f, y, l.pick(["正在打开", "正在開啟", "Opening"]), &at, None);
         }
         Browsing::Failed(why) => {
-            widgets::info_card(&mut c, t, f, y, &[(l.pick(["打不开", "打不開", "Could not open"]), why.clone())]);
+            bottom = widgets::info_card(&mut c, t, f, y, &[(l.pick(["打不开", "打不開", "Could not open"]), why.clone())]);
         }
         Browsing::Read(page) => {
             let x = m.title_x + m.dp(0.9);
@@ -2591,6 +2610,7 @@ pub fn browser(cx: &Ctx) -> Frame {
             } else {
                 y = widgets::paragraph(&mut c, t, f, y, &page.text.join("\n"));
             }
+            bottom = y;
             if !page.links.is_empty() {
                 y = widgets::section(&mut c, t, f, y, l.pick(["链接", "連結", "Links"]));
                 let shorts: Vec<String> = page.links.iter().map(|link| skyward_net::page::short(&link.url)).collect();
@@ -2599,6 +2619,7 @@ pub fn browser(cx: &Ctx) -> Frame {
                 for (k, rect) in block.rows.iter().enumerate() {
                     out.push(Hit { rect: *rect, action: Action::BrowseLink(k) });
                 }
+                bottom = block.bottom;
             }
         }
     }
@@ -2606,13 +2627,16 @@ pub fn browser(cx: &Ctx) -> Frame {
         true => l.pick(["停止", "停止", "Stop"]),
         false => l.pick(["打开", "開啟", "Open"]),
     };
-    keyboard_hits(&mut c, t, f, s, enter, &mut out);
-    Frame { header: false, caret: Some(field.caret), ..Frame::new(t, c, out, l.pick(BROWSER), 0.0) }
+    if typing {
+        keyboard_hits(&mut c, t, f, s, enter, &mut out);
+        bottom = bottom.max(m.h as f32 - widgets::keyboard_height(t));
+    }
+    Frame { header: false, caret, ..Frame::new(t, fit(c, t, bottom), out, l.pick(BROWSER), 0.0) }
 }
 
 pub fn advanced(cx: &Ctx) -> Frame {
     let (t, f, l) = (cx.t, cx.f, cx.state.lang);
-    let mut c = page(cx);
+    let mut c = long_page(cx);
     let top = t.m.content_top;
     // The everyday work of the data partition and the files first, then what
     // reaches the network, then what the phone runs and keeps, and last what
@@ -2661,11 +2685,12 @@ pub fn advanced(cx: &Ctx) -> Frame {
         Action::Open(Screen::Logs),
     ]);
     let out = hits(&rects, &actions);
-    Frame::new(t, c, out, l.pick(ADVANCED), top)
+    Frame::new(t, fit(c, t, system.bottom), out, l.pick(ADVANCED), top)
 }
 
 const RELABEL: Text = ["修复 SELinux 上下文", "修復 SELinux 上下文", "Fix SELinux contexts"];
 const BROWSER: Text = ["浏览器", "瀏覽器", "Browser"];
+const ADDRESS_HINT: Text = ["输入网址，回车打开", "輸入網址，Enter 開啟", "Type an address and press return"];
 const FILESYSTEMS: Text = ["文件系统", "檔案系統", "Filesystems"];
 const STOPPED: Text = ["已停止", "已停止", "Stopped"];
 const STOPPING: Text = ["正在停止", "正在停止", "Stopping"];

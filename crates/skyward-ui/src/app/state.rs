@@ -276,10 +276,12 @@ pub struct State {
     pub fetch_url: String,
     pub fetch: Fetch,
     pub fetch_portal: Option<String>,
-    /// The browser page's address, the page it shows, and the pages it has
-    /// been to, with the one it shows among them.
+    /// The browser page's address, the page it shows, the pages it has been
+    /// to, with the one it shows among them, and whether the address is
+    /// being typed, which brings the keyboard up.
     pub browse_url: String,
     pub browsing: Browsing,
+    pub browse_typing: bool,
     pub trail: Vec<String>,
     pub trail_at: usize,
     /// Whether the WLAN opens as the recovery starts, and whether the
@@ -411,6 +413,7 @@ impl Default for State {
             fetch_portal: None,
             browse_url: String::new(),
             browsing: Browsing::Idle,
+            browse_typing: false,
             trail: Vec::new(),
             trail_at: 0,
             wlan_auto: false,

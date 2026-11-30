@@ -274,6 +274,8 @@ pub enum Action {
     /// Read the address the browser page's field holds, or stop reading the
     /// one under way.
     BrowseGo,
+    /// Type the address, which brings the browser page's keyboard up.
+    BrowseEdit,
     BrowseStop,
     /// Go to the link at this place among the page's links.
     BrowseLink(usize),

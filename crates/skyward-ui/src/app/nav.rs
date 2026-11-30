@@ -198,6 +198,9 @@ impl App {
             // Reading a page stops as the page is left; the pages read stay, so
             // that coming back shows them again.
             Screen::Browser => {
+                // The address is put down with the page: coming back shows
+                // the page read, not a keyboard over it.
+                self.state.browse_typing = false;
                 if self.state.browsing.loading() {
                     self.state.browsing = Browsing::Idle;
                     fx.push(Effect::StopBrowse);
