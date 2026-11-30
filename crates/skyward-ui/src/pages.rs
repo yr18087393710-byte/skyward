@@ -1,7 +1,7 @@
 use crate::app::{
     Action, BackupAt, BackupEnd, BackupJob, Check, ClashChoice, Confirm, Damage, Data, Dock, DownloadEnd, EraseStop, Field, FileKind,
     FileOp, FileTask, Folder, Frame, FsAction, FsChoice, FsRow, Have, HeroArt, Hit, Install, JobEnd, Keys, Pick, Place, Rows, Screen,
-    Browsing,
+    SHORTCUTS, Browsing,
     Fetch, Serving, SkywardCheck, SortKey, SkywardEnd, SkywardJob, SkywardStage, Slider, Source, State, Switch, SystemsWork, Target, UsbDrive, UsbLink, Wipe,
     ADDABLE,
     BACKUP_PARTS, DATA_ERASED, DATA_PARTITION, DOWNLOADS, FASTBOOT_CHOICES, SCREEN_OFF, TARGETS, TIME_ZONES, USB_DRIVE_UNREADABLE,
@@ -2532,7 +2532,7 @@ pub fn browser(cx: &Ctx) -> Frame {
     let mut out = Vec::new();
     let wide = m.w as f32 - m.margin * 2.0;
     let top = m.content_top - m.dp(66.0);
-    let hint = l.pick(["点这里输入网址", "點這裡輸入網址", "Tap here to type an address"]);
+    let hint = l.pick(["搜索或输入网址", "搜尋或輸入網址", "Search or type an address"]);
     // The keyboard is up only while the address is being typed: with it down
     // the page is as tall as its words and scrolls as any page does.
     let typing = s.browse_typing;
@@ -2560,6 +2560,7 @@ pub fn browser(cx: &Ctx) -> Frame {
     let forward = s.trail_at + 1 < s.trail.len();
     let has_page = s.browsing.page().is_some();
     let labels = [
+        (l.pick(["首页", "首頁", "Home"]), true, Action::BrowseHome),
         (l.pick(["后退", "上一頁", "Back"]), back, Action::BrowseBack),
         (l.pick(["前进", "下一頁", "Forward"]), forward, Action::BrowseForward),
         match running {
@@ -2569,7 +2570,7 @@ pub fn browser(cx: &Ctx) -> Frame {
         (l.pick(["下载", "下載", "Download"]), has_page, Action::BrowseDownload),
     ];
     let (gap, bh) = (m.dp(8.0), m.dp(42.0));
-    let bw = (wide - gap * 3.0) / 4.0;
+    let bw = (wide - gap * 4.0) / 5.0;
     let mut y = field.y + field.h + m.dp(16.0);
     for (k, (label, on, action)) in labels.iter().enumerate() {
         let bx = m.margin + k as f32 * (bw + gap);
@@ -2587,12 +2588,46 @@ pub fn browser(cx: &Ctx) -> Frame {
     let mut bottom = y;
     match &s.browsing {
         Browsing::Idle => {
+            // What is opened before anything is typed: the places a recovery
+            // is looked at for, and the pages read lately, so that nothing has
+            // to be remembered.
             let how = l.pick([
-                "网页在手机连上的网络里读取：先连上 WLAN，再输入网址。文字和链接会显示出来，图片不显示。",
-                "網頁在手機連上的網路裡讀取：先連上 WLAN，再輸入網址。文字和連結會顯示出來，圖片不顯示。",
-                "Pages are read over the network the phone is on: join a WLAN, then type an address. Words and links show; pictures do not.",
+                "在上面输入网址，或者直接输入要找的内容，回车就开始搜索。",
+                "在上面輸入網址，或者直接輸入要找的內容，Enter 就開始搜尋。",
+                "Type an address above, or just the words to look for, and press return.",
             ]);
-            bottom = widgets::footnote(&mut c, t, f, y, how);
+            let mut at = widgets::footnote(&mut c, t, f, y, how);
+            at = widgets::section(&mut c, t, f, at, l.pick(["常用", "常用", "Shortcuts"]));
+            let names: Vec<&str> = SHORTCUTS.iter().map(|(name, _)| *name).collect();
+            let hosts: Vec<String> = SHORTCUTS.iter().map(|(_, url)| skyward_net::page::host(url)).collect();
+            let rows: Vec<Row> = names.iter().zip(&hosts).map(|(name, host)| Row::new(name).icon(GREEN, Icon::Globe).trail(Trail::Value(host))).collect();
+            let block = widgets::list(&mut c, t, f, at, &rows);
+            for (k, rect) in block.rows.iter().enumerate() {
+                out.push(Hit { rect: *rect, action: Action::BrowseShortcut(k) });
+            }
+            let mut at = block.bottom;
+            let recent = s.recent();
+            if !recent.is_empty() {
+                at = widgets::section(&mut c, t, f, at, l.pick(["最近访问", "最近造訪", "Recent"]));
+                let hosts: Vec<String> = recent.iter().map(|url| skyward_net::page::host(url)).collect();
+                let paths: Vec<String> = recent.iter().map(|url| skyward_net::page::path(url)).collect();
+                let rows: Vec<Row> = hosts
+                    .iter()
+                    .zip(&paths)
+                    .map(|(host, path)| match path.chars().count() <= 16 {
+                        // A path too long for the row would squeeze the host
+                        // out of it, so the host alone names the page then.
+                        true if !path.is_empty() => Row::new(host).icon(SLATE, Icon::Globe).trail(Trail::Value(path)),
+                        _ => Row::new(host).icon(SLATE, Icon::Globe).trail(Trail::None),
+                    })
+                    .collect();
+                let block = widgets::list(&mut c, t, f, at, &rows);
+                for (k, rect) in block.rows.iter().enumerate() {
+                    out.push(Hit { rect: *rect, action: Action::BrowseRecent(k) });
+                }
+                at = block.bottom;
+            }
+            bottom = at;
         }
         Browsing::Loading => {
             let at = s.browse_url.clone();

@@ -209,6 +209,16 @@ pub enum Screen {
     Apps,
 }
 
+/// The places the browser offers before anything is typed: the page the
+/// recovery updates itself from, the code it is made on, and the two
+/// searches that reach the rest.
+pub const SHORTCUTS: [(&str, &str); 4] = [
+    ("Skyward 发布页", "https://github.com/yr18087393710-byte/skyward/releases"),
+    ("GitHub", "https://github.com"),
+    ("Bing 搜索", "https://www.bing.com"),
+    ("百度", "https://www.baidu.com"),
+];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Confirm {
     Reboot,
@@ -276,6 +286,12 @@ pub enum Action {
     BrowseGo,
     /// Type the address, which brings the browser page's keyboard up.
     BrowseEdit,
+    /// Open the place at this place among [`SHORTCUTS`].
+    BrowseShortcut(usize),
+    /// Open the page at this place among the ones read lately.
+    BrowseRecent(usize),
+    /// Back to the places the browser offers, with nothing open.
+    BrowseHome,
     BrowseStop,
     /// Go to the link at this place among the page's links.
     BrowseLink(usize),

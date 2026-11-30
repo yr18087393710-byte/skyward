@@ -527,6 +527,21 @@ impl State {
         self.skyward_job.as_ref().is_some_and(|j| j.outcome.is_none())
     }
 
+    /// The pages the browser has read lately, the last first, each once: the
+    /// places offered again on the page it opens with.
+    pub fn recent(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for url in self.trail.iter().rev() {
+            if !out.contains(url) {
+                out.push(url.clone());
+            }
+            if out.len() == 5 {
+                break;
+            }
+        }
+        out
+    }
+
     /// Whether the phone has the page `screen`: the WLAN page where the
     /// recovery brings the phone's WLAN up, and updating Skyward where the
     /// phone also keeps its recovery in a partition of each slot.

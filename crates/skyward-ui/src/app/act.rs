@@ -15,7 +15,9 @@ impl App {
         }
         let addressed = match url {
             Some(url) => Some(url),
-            None => skyward_net::page::address(&self.state.browse_url),
+            // What is typed is an address where it looks like one, and words
+            // to search for where it does not.
+            None => skyward_net::page::destination(&self.state.browse_url),
         };
         let Some(url) = addressed else {
             self.say(l.pick(["请输入网页地址", "請輸入網頁位址", "Type a web address"]), now);
@@ -124,6 +126,23 @@ impl App {
             // only while it is: with it down the page scrolls as one.
             Action::BrowseEdit => {
                 self.state.browse_typing = true;
+                self.refresh();
+            }
+            // The places offered before anything is typed, the pages read
+            // lately among them, and the page with nothing open.
+            Action::BrowseShortcut(i) => {
+                if let Some((_, url)) = SHORTCUTS.get(i) {
+                    return self.browse_to(Some((*url).to_string()), now);
+                }
+            }
+            Action::BrowseRecent(i) => {
+                if let Some(url) = self.state.recent().get(i).cloned() {
+                    return self.browse_to(Some(url), now);
+                }
+            }
+            Action::BrowseHome => {
+                self.state.browsing = Browsing::Idle;
+                self.state.browse_typing = false;
                 self.refresh();
             }
             Action::BrowseStop => {

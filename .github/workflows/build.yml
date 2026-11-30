@@ -243,5 +243,13 @@ jobs:
           # A release already published by hand, or by an earlier run of this
           # same tag, takes the zips of this build over its own: the build of a
           # tag is the release, whichever run made it.
-          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes "${zips[@]}" images/SHA256SUMS \
+          # The release's own words come from docs/releases/<tag>.md where the
+          # tag has them: the recovery shows the first few bullets of that,
+          # and what a build changed is not something to guess at from commit
+          # subjects. A tag without a file keeps GitHub's generated notes.
+          notes=(--generate-notes)
+          if [ -f "docs/releases/$GITHUB_REF_NAME.md" ]; then
+            notes=(--notes-file "docs/releases/$GITHUB_REF_NAME.md")
+          fi
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" "${notes[@]}" "${zips[@]}" images/SHA256SUMS \
             || gh release upload "$GITHUB_REF_NAME" "${zips[@]}" images/SHA256SUMS --clobber

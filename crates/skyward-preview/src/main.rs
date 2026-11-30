@@ -395,7 +395,7 @@ fn main() -> Result<()> {
     let adding = |app: &mut App, name: &str, security: Security, field: Field, choosing: bool| {
         app.state.adding = Some(Adding { name: name.into(), security, field, choosing });
     };
-    let pages: [PageShot; 181] = [
+    let pages: [PageShot; 182] = [
         ("11-install-light-locked", Screen::Install, false, &|app| {
             app.state.data = Data::Locked { user: 0, keys: Keys::Digits, checking: false };
         }),
@@ -560,6 +560,10 @@ fn main() -> Result<()> {
         ("120-browser-dark-opening", Screen::Browser, true, &|app| app.state.browsing = skyward_ui::app::Browsing::Loading),
         ("120-browser-light-failed", Screen::Browser, false, &|app| {
             app.browser_failed("open https://example.com/: dns: no address for example.com".into())
+        }),
+        ("120-browser-light-home", Screen::Browser, false, &|app| {
+            app.state.trail = vec!["https://github.com/yr18087393710-byte/skyward/releases".into(), "https://www.bing.com/search?q=skyward".into()];
+            app.state.trail_at = 1;
         }),
         ("50-files-light", Screen::Files, false, &|app| app.set_files("/".into(), Ok(sample_root()), LISTED)),
         ("51-files-dark", Screen::Files, true, &|app| app.set_files("/".into(), Ok(sample_root()), LISTED)),

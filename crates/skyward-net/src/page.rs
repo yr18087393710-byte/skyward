@@ -45,6 +45,73 @@ impl Page {
     }
 }
 
+/// Where the browser searches when what is typed is words rather than an
+/// address.
+pub const SEARCH: &str = "https://www.bing.com/search?q=";
+
+/// What the browser is to open for `input`, typed in its field: the address
+/// itself where it is one, and a search of the words where it is not, so
+/// that nothing has to be remembered or spelled out in full.
+pub fn destination(input: &str) -> Option<String> {
+    let at = input.trim();
+    if at.is_empty() {
+        return None;
+    }
+    if at.contains("://") {
+        return address(at);
+    }
+    if !at.contains(char::is_whitespace) && looks_like_host(at) {
+        return address(at);
+    }
+    Some(format!("{SEARCH}{}", encode(at)))
+}
+
+/// Whether what is typed names a host rather than words: something with a
+/// dot in it that is not the end of a sentence, an address of four numbers,
+/// or the phone's own name.
+fn looks_like_host(input: &str) -> bool {
+    let authority = input.split(['/', '?', '#']).next().unwrap_or("");
+    let host = authority.rsplit_once('@').map_or(authority, |(_, host)| host);
+    let (name, port) = match host.rsplit_once(':') {
+        Some((name, port)) => (name, Some(port)),
+        None => (host, None),
+    };
+    if port.is_some_and(|port| port.parse::<u16>().is_err()) {
+        return false;
+    }
+    if name.eq_ignore_ascii_case("localhost") {
+        return true;
+    }
+    let numbers = name.split('.').all(|part| !part.is_empty() && part.parse::<u8>().is_ok());
+    if numbers && name.split('.').count() == 4 {
+        return true;
+    }
+    let mut labels = name.split('.');
+    let tld = match labels.next_back() {
+        Some(tld) => tld,
+        None => return false,
+    };
+    // A host has at least one dot in it: a single word is words to search for.
+    if labels.clone().count() == 0 {
+        return false;
+    }
+    tld.len() >= 2 && tld.chars().all(|c| c.is_ascii_alphabetic()) && labels.all(|label| !label.is_empty() && label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+}
+
+/// `text` as it goes in an address: the bytes a query may hold as they are,
+/// and the rest as `%XX`.
+pub fn encode(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for byte in text.as_bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => out.push(*byte as char),
+            b' ' => out.push_str("%20"),
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
 /// The address `input` asks for, as the page reads it: `https://` put in
 /// front where no scheme is given, and nothing for anything but the web.
 pub fn address(input: &str) -> Option<String> {
@@ -386,9 +453,36 @@ fn squeeze(text: &str) -> String {
 pub fn short(url: &str) -> String {
     let short = url.split_once("://").map_or(url, |(_, rest)| rest);
     let short = short.strip_prefix("www.").unwrap_or(short);
-    match short.chars().count() > 64 {
-        true => short.chars().take(63).collect::<String>() + "…",
-        false => short.to_string(),
+    cut(short, 36)
+}
+
+/// The host of `url`, without the scheme or the `www.` in front of it: what
+/// a page is called by where its words are not the point.
+pub fn host(url: &str) -> String {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let host = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
+    cut(host.strip_prefix("www.").unwrap_or(host), 36)
+}
+
+/// What follows the host of `url`, without its query, cut short for a row.
+pub fn path(url: &str) -> String {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let path = match rest.find('/') {
+        Some(k) => rest[k..].split(['?', '#']).next().unwrap_or(""),
+        None => "",
+    };
+    match path == "/" {
+        true => String::new(),
+        false => cut(path, 32),
+    }
+}
+
+/// `text` cut to `most` characters, an ellipsis where it was longer.
+fn cut(text: &str, most: usize) -> String {
+    match text.chars().count() > most {
+        true => text.chars().take(most.saturating_sub(1)).collect::<String>() + "…",
+        false => text.to_string(),
     }
 }
 
@@ -473,6 +567,23 @@ pub fn get(servers: crate::http::Servers, url: &str) -> Result<Page> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn words_that_are_not_an_address_are_searched_for() {
+        assert_eq!(destination("example.com/a").as_deref(), Some("https://example.com/a"));
+        assert_eq!(destination("how to flash a rom").as_deref(), Some("https://www.bing.com/search?q=how%20to%20flash%20a%20rom"));
+        assert_eq!(destination("恢复 工具").as_deref(), Some("https://www.bing.com/search?q=%E6%81%A2%E5%A4%8D%20%E5%B7%A5%E5%85%B7"));
+        assert_eq!(destination("hello").as_deref(), Some("https://www.bing.com/search?q=hello"), "one word may be words");
+        assert_eq!(destination("192.168.1.1:8080/x").as_deref(), Some("https://192.168.1.1:8080/x"));
+        assert_eq!(destination("localhost:8080").as_deref(), Some("https://localhost:8080"));
+        assert_eq!(destination("https://x.test/a").as_deref(), Some("https://x.test/a"));
+        assert_eq!(destination("   "), None);
+    }
+
+    #[test]
+    fn a_query_is_written_as_an_address_takes_it() {
+        assert_eq!(encode("a b&c=d/é"), "a%20b%26c%3Dd%2F%C3%A9");
+    }
 
     #[test]
     fn an_address_without_a_scheme_is_taken_as_the_web() {

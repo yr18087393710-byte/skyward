@@ -174,6 +174,40 @@ mod tests {
     }
 
     #[test]
+    fn words_in_the_field_are_searched_for_and_an_address_is_opened() {
+        let (f, i) = (fonts(), info());
+        let mut app = App::new(Screen::Browser, W, H, PPD);
+        app.state.browse_url = "怎么刷 recovery".into();
+        assert_eq!(
+            tap(&mut app, &f, &i, Action::BrowseGo),
+            vec![Effect::Browse("https://www.bing.com/search?q=%E6%80%8E%E4%B9%88%E5%88%B7%20recovery".into())],
+            "words are searched for, not taken as a host"
+        );
+        let mut app = App::new(Screen::Browser, W, H, PPD);
+        app.state.browse_url = "example.com/a".into();
+        assert_eq!(tap(&mut app, &f, &i, Action::BrowseGo), vec![Effect::Browse("https://example.com/a".into())]);
+    }
+
+    #[test]
+    fn the_page_it_opens_with_offers_the_shortcuts_and_what_was_read_lately() {
+        let (f, i) = (fonts(), info());
+        let mut app = App::new(Screen::Browser, W, H, PPD);
+        let frame = app.frame(&f, &i);
+        let shortcut = frame.hits.iter().find(|h| h.action == Action::BrowseShortcut(0)).map(|h| h.rect).expect("a shortcut is offered");
+        assert!(frame.hits.iter().any(|h| h.action == Action::BrowseHome), "the home is offered");
+        assert!(shortcut.y + shortcut.h <= frame.canvas.h as f32);
+        assert_eq!(tap(&mut app, &f, &i, Action::BrowseShortcut(0)), vec![Effect::Browse(SHORTCUTS[0].1.into())]);
+        app.browser_read(page(SHORTCUTS[0].1, "Skyward", &[]));
+        // The page read is offered again on the page with nothing open, and
+        // opening it from there reads it once more.
+        tap(&mut app, &f, &i, Action::BrowseHome);
+        assert_eq!(app.state.browsing, Browsing::Idle);
+        assert_eq!(app.state.recent(), [SHORTCUTS[0].1]);
+        assert!(app.frame(&f, &i).hits.iter().any(|h| h.action == Action::BrowseRecent(0)), "the page read is offered again");
+        assert_eq!(tap(&mut app, &f, &i, Action::BrowseRecent(0)), vec![Effect::Browse(SHORTCUTS[0].1.into())]);
+    }
+
+    #[test]
     fn every_tool_of_the_tools_page_is_still_there_once_grouped() {
         let (f, i) = (fonts(), info());
         let mut app = App::new(Screen::Advanced, W, H, PPD);
