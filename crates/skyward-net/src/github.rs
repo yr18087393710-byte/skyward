@@ -46,16 +46,19 @@ pub struct Build {
 
 /// Mirror prefixes that hand a github.com file over themselves. A build's zip
 /// is a release asset, so these pass the whole link through; a mirror that
-/// cannot reach it is dropped by measuring before the download starts.
-const MIRRORS: [&str; 8] = [
+/// cannot reach it is dropped by measuring before the download starts. These
+/// are the ones found handing the file over whole when they were measured; a
+/// mirror that answers with a page instead of the file is not among them.
+const MIRRORS: [&str; 9] = [
     "https://ghfast.top/",
     "https://gh-proxy.com/",
-    "https://ghproxy.net/",
+    "https://ghfile.geekertao.top/",
+    "https://cdn.crashmc.com/",
     "https://gh.llkk.cc/",
+    "https://ghproxy.net/",
     "https://gh.zwy.one/",
     "https://github.moeyy.xyz/",
     "https://ghproxy.homeboyc.cn/",
-    "https://cdn.crashmc.com/",
 ];
 
 impl Build {
